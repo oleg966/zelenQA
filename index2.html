@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Мини-форум (один файл)</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#60a5fa; --danger:#fb7185;
+      --glass: rgba(255,255,255,0.03);
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#071026 0%, #081426 60%);
+      color:#e6eef8; min-height:100vh; padding:20px;
+    }
+    .container{max-width:1000px;margin:0 auto;}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .controls{display:flex;gap:10px;align-items:center}
+    input[type="text"], input[type="password"], textarea, select{
+      background:var(--glass); border:1px solid rgba(255,255,255,0.04); color:inherit;
+      padding:8px;border-radius:8px; outline:none; width:100%;
+    }
+    textarea{min-height:100px;resize:vertical}
+    button{
+      background:linear-gradient(180deg,var(--accent),#3b82f6);
+      border:none;color:#021129;padding:8px 12px;border-radius:10px;cursor:pointer;
+      font-weight:600;
+    }
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--accent)}
+    .row{display:flex;gap:10px}
+    .col{flex:1}
+    .thread-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+    .thread-item{padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent); display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+    .thread-meta{color:var(--muted);font-size:13px;margin-top:6px}
+    .btn-small{padding:6px 8px;border-radius:8px;font-size:13px}
+    .link{color:var(--accent);cursor:pointer;text-decoration:underline}
+    .hidden{display:none}
+    .nav{display:flex;gap:8px;align-items:center;margin-left:auto}
+    .search{min-width:220px}
+    .center{display:flex;align-items:center;justify-content:center}
+    .time{color:var(--muted);font-size:12px}
+    .post{padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);margin-top:8px}
+    .small-muted{color:var(--muted);font-size:13px}
+    .danger{background:linear-gradient(180deg,var(--danger),#f87171); color:#22060a}
+    footer{margin-top:24px;color:var(--muted);font-size:13px}
+    @media (max-width:720px){
+      header{flex-direction:column;align-items:stretch}
+      .row{flex-direction:column}
+      .nav{margin-left:0}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Мини-форум (локально)</h1>
+        <div class="small-muted">Прототип: треды, посты, редактирование/удаление по паролю</div>
+      </div>
+
+      <div class="nav">
+        <input id="search" class="search" type="text" placeholder="Поиск по заголовку..." />
+        <select id="sortSelect">
+          <option value="new">Сначала новые</option>
+          <option value="old">Сначала старые</option>
+        </select>
+        <button id="newThreadBtn" class="btn-small">Новый тред</button>
+        <button id="clearBtn" class="btn-small ghost">Сброс (local)</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="listView" class="card">
+        <div class="row" style="align-items:flex-start">
+          <div style="flex:1">
+            <div class="small-muted">Список тредов</div>
+            <div id="threadList" class="thread-list"></div>
+          </div>
+          <aside style="width:300px">
+            <div class="card" style="padding:12px">
+              <div class="small-muted">Быстрые действия</div>
+              <div style="margin-top:8px">
+                <button id="newThreadBtn2">Создать тред</button>
+              </div>
+              <hr style="margin:10px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)" />
+              <div class="small-muted">Инфо</div>
+              <div style="margin-top:8px" class="small-muted">
+                Данные хранятся в <code>localStorage</code> вашего браузера. Для демонстрации — простая защита по паролю (только для локального использования).
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="threadView" class="card hidden" style="margin-top:12px">
+        <div style="display:flex;gap:10px;align-items:center">
+          <button id="backBtn" class="btn-small ghost">◀ Назад</button>
+          <div style="flex:1">
+            <h2 id="threadTitle" style="margin:0"></h2>
+            <div id="threadMeta" class="thread-meta"></div>
+          </div>
+          <div id="threadActions" class="center"></div>
+        </div>
+
+        <div id="threadContent" style="margin-top:12px"></div>
+
+        <div style="margin-top:16px">
+          <h3 style="margin:0 0 8px 0">Ответ</h3>
+          <div class="card" style="padding:12px">
+            <div class="row">
+              <div class="col">
+                <input id="replyName" placeholder="Имя" />
+              </div>
+              <div style="width:150px">
+                <input id="replyPass" placeholder="Пароль" type="password" />
+              </div>
+            </div>
+            <div style="margin-top:8px">
+              <textarea id="replyContent" placeholder="Текст ответа..."></textarea>
+            </div>
+            <div style="margin-top:8px;text-align:right">
+              <button id="replyBtn">Отправить ответ</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:16px">
+          <h3 id="postsTitle">Посты</h3>
+          <div id="postsList"></div>
+        </div>
+      </section>
+
+      <section id="newThreadView" class="card hidden" style="margin-top:12px">
+        <h2>Новый тред</h2>
+        <div style="margin-top:8px">
+          <input id="threadTitleInput" placeholder="Заголовок треда" />
+        </div>
+        <div style="margin-top:8px" class="row">
+          <div class="col"><input id="threadAuthor" placeholder="Имя автора" /></div>
+          <div style="width:160px"><input id="threadPass" placeholder="Пароль (для редактирования)" type="password" /></div>
+        </div>
+        <div style="margin-top:8px">
+          <textarea id="threadContentInput" placeholder="Описание / первый пост"></textarea>
+        </div>
+        <div style="margin-top:8px;text-align:right">
+          <button id="createThreadBtn">Создать тред</button>
+          <button id="cancelCreateBtn" class="btn-small ghost">Отмена</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="center">
+      <div class="small-muted">Форум в одном файле — demo. Сохраняй, модифицируй, развивай.</div>
+    </footer>
+  </div>
+
+<script>
+/* Простая реализация форума в localStorage.
+   Структуры:
+   - threads: [{id, title, author, pass, content, createdAt, updatedAt}]
+   - posts:   [{id, threadId, author, pass, content, createdAt, editedAt}]
+*/
+
+const LS_THREADS = 'demo_forum_threads_v1';
+const LS_POSTS   = 'demo_forum_posts_v1';
+
+function loadJSON(key){ try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch(e){ return []; } }
+function saveJSON(key, v){ localStorage.setItem(key, JSON.stringify(v)); }
+
+function uid(prefix='id'){ return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
+
+function timeAgo(ts){
+  const diff = Math.floor((Date.now() - new Date(ts)) / 1000);
+  if(diff < 60) return diff + 's';
+  if(diff < 3600) return Math.floor(diff/60) + 'm';
+  if(diff < 86400) return Math.floor(diff/3600) + 'h';
+  return Math.floor(diff/86400) + 'd';
+}
+
+// state
+let threads = loadJSON(LS_THREADS);
+let posts = loadJSON(LS_POSTS);
+let currentThreadId = null;
+
+// DOM
+const threadListEl = document.getElementById('threadList');
+const searchEl = document.getElementById('search');
+const sortSelect = document.getElementById('sortSelect');
+const newThreadBtn = document.getElementById('newThreadBtn');
+const newThreadBtn2 = document.getElementById('newThreadBtn2');
+const clearBtn = document.getElementById('clearBtn');
+
+const listView = document.getElementById('listView');
+const threadView = document.getElementById('threadView');
+const newThreadView = document.getElementById('newThreadView');
+
+const backBtn = document.getElementById('backBtn');
+const threadTitleEl = document.getElementById('threadTitle');
+const threadMetaEl = document.getElementById('threadMeta');
+const threadContentEl = document.getElementById('threadContent');
+const postsListEl = document.getElementById('postsList');
+const postsTitleEl = document.getElementById('postsTitle');
+const threadActionsEl = document.getElementById('threadActions');
+
+const threadTitleInput = document.getElementById('threadTitleInput');
+const threadAuthorInput = document.getElementById('threadAuthor');
+const threadPassInput = document.getElementById('threadPass');
+const threadContentInput = document.getElementById('threadContentInput');
+const createThreadBtn = document.getElementById('createThreadBtn');
+const cancelCreateBtn = document.getElementById('cancelCreateBtn');
+
+const replyName = document.getElementById('replyName');
+const replyPass = document.getElementById('replyPass');
+const replyContent = document.getElementById('replyContent');
+const replyBtn = document.getElementById('replyBtn');
+
+function renderThreadList(){
+  threadListEl.innerHTML = '';
+  const q = (searchEl.value || '').toLowerCase();
+  const sort = sortSelect.value;
+  let list = threads.slice();
+  if(q) list = list.filter(t => (t.title + ' ' + (t.content||'')).toLowerCase().includes(q));
+  list.sort((a,b)=> sort === 'new' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt);
+
+  if(list.length === 0){
+    threadListEl.innerHTML = `<div class="small-muted">Тредов нет — создай первый.</div>`;
+    return;
+  }
+
+  list.forEach(t=>{
+    const item = document.createElement('div');
+    item.className = 'thread-item';
+    const left = document.createElement('div');
+    left.style.flex = '1';
+    const title = document.createElement('div');
+    title.innerHTML = `<strong class="link" data-id="${t.id}">${escapeHtml(t.title)}</strong>`;
+    const meta = document.createElement('div');
+    meta.className = 'thread-meta';
+    const cnt = posts.filter(p=>p.threadId===t.id).length;
+    meta.textContent = `${t.author || 'Аноним'} • ${timeAgo(t.createdAt)} • ${cnt} ${cnt===1?'ответ':'ответов'}`;
+    const excerpt = document.createElement('div');
+    excerpt.className = 'small-muted';
+    excerpt.textContent = (t.content || '').slice(0,200);
+    left.appendChild(title); left.appendChild(excerpt); left.appendChild(meta);
+
+    const right = document.createElement('div');
+    right.style.minWidth = '140px';
+    right.style.textAlign = 'right';
+    const viewBtn = document.createElement('button');
+    viewBtn.textContent = 'Открыть';
+    viewBtn.className = 'btn-small';
+    viewBtn.onclick = () => openThread(t.id);
+
+    const delBtn = document.createElement('button');
+    delBtn.textContent = 'Удалить';
+    delBtn.className = 'btn-small ghost';
+    delBtn.style.marginLeft = '6px';
+    delBtn.onclick = () => {
+      const pass = prompt('Введите пароль треда для удаления (оставь пустым, если тред без пароля):','');
+      if(pass === null) return;
+      if((t.pass||'') !== pass){ alert('Неверный пароль'); return; }
+      if(!confirm('Удалить тред и все посты?')) return;
+      threads = threads.filter(x=>x.id!==t.id);
+      posts = posts.filter(p=>p.threadId!==t.id);
+      saveJSON(LS_THREADS, threads);
+      saveJSON(LS_POSTS, posts);
+      renderThreadList();
+      if(currentThreadId === t.id) backToList();
+    };
+
+    right.appendChild(viewBtn); right.appendChild(delBtn);
+
+    item.appendChild(left); item.appendChild(right);
+    threadListEl.appendChild(item);
+
+    // click on title to open
+    title.querySelector('.link').onclick = () => openThread(t.id);
+  });
+}
+
+function openThread(id){
+  currentThreadId = id;
+  const t = threads.find(x=>x.id===id);
+  if(!t){ alert('Тред не найден'); return; }
+  threadTitleEl.textContent = t.title;
+  threadMetaEl.textContent = `${t.author || 'Аноним'} • ${new Date(t.createdAt).toLocaleString()}`;
+  threadContentEl.textContent = t.content || '';
+  listView.classList.add('hidden');
+  newThreadView.classList.add('hidden');
+  threadView.classList.remove('hidden');
+
+  replyName.value = '';
+  replyPass.value = '';
+  replyContent.value = '';
+
+  renderPostsForThread(id);
+  renderThreadActions(t);
+}
+
+function backToList(){
+  currentThreadId = null;
+  threadView.classList.add('hidden');
+  newThreadView.classList.add('hidden');
+  listView.classList.remove('hidden');
+}
+
+function renderPostsForThread(threadId){
+  postsListEl.innerHTML = '';
+  const threadPosts = posts.filter(p=>p.threadId===threadId).sort((a,b)=> a.createdAt - b.createdAt);
+  postsTitleEl.textContent = `Посты (${threadPosts.length})`;
+  if(threadPosts.length === 0){
+    postsListEl.innerHTML = '<div class="small-muted">Ещё нет ответов — будь первым.</div>';
+    return;
+  }
+  threadPosts.forEach(p=>{
+    const div = document.createElement('div');
+    div.className = 'post';
+    const top = document.createElement('div');
+    top.style.display='flex'; top.style.justifyContent='space-between'; top.style.alignItems='center';
+    const left = document.createElement('div');
+    const author = document.createElement('div');
+    author.innerHTML = `<strong>${escapeHtml(p.author||'Аноним')}</strong> <span class="time">• ${timeAgo(p.createdAt)}</span>`;
+    const content = document.createElement('div');
+    content.style.marginTop='6px';
+    content.textContent = p.content;
+    left.appendChild(author); left.appendChild(content);
+
+    const right = document.createElement('div');
+    right.style.display='flex'; right.style.gap='6px'; right.style.alignItems='center';
+    const edit = document.createElement('button'); edit.className='btn-small ghost'; edit.textContent='Ред.';
+    const del = document.createElement('button'); del.className='btn-small ghost'; del.textContent='Удал.';
+    edit.onclick = () => editPost(p.id);
+    del.onclick = () => {
+      const pass = prompt('Введите пароль для удаления поста (оставь пустым если без пароля):','');
+      if(pass === null) return;
+      if((p.pass||'') !== pass){ alert('Неверный пароль'); return; }
+      if(!confirm('Удалить пост?')) return;
+      posts = posts.filter(x=>x.id!==p.id);
+      saveJSON(LS_POSTS, posts);
+      renderPostsForThread(threadId);
+      renderThreadList();
+    };
+    right.appendChild(edit); right.appendChild(del);
+
+    top.appendChild(left); top.appendChild(right);
+    div.appendChild(top);
+    postsListEl.appendChild(div);
+  });
+}
+
+function renderThreadActions(t){
+  threadActionsEl.innerHTML = '';
+  const editBtn = document.createElement('button'); editBtn.className='btn-small ghost'; editBtn.textContent='Редактировать тред';
+  editBtn.onclick = () => {
+    const pass = prompt('Введите пароль треда для редактирования (оставь пустым если без пароля):','');
+    if(pass === null) return;
+    if((t.pass||'') !== pass){ alert('Неверный пароль'); return; }
+    // заполнить форму создания для редактирования
+    threadTitleInput.value = t.title;
+    threadContentInput.value = t.content || '';
+    threadAuthorInput.value = t.author || '';
+    threadPassInput.value = t.pass || '';
+    // switch view
+    listView.classList.add('hidden');
+    threadView.classList.add('hidden');
+    newThreadView.classList.remove('hidden');
+    // change create btn to "save"
+    createThreadBtn.textContent = 'Сохранить';
+    createThreadBtn.onclick = () => {
+      const newTitle = threadTitleInput.value.trim();
+      if(!newTitle){ alert('Укажи заголовок'); return; }
+      t.title = newTitle;
+      t.content = threadContentInput.value;
+      t.author = threadAuthorInput.value;
+      t.pass = threadPassInput.value;
+      t.updatedAt = Date.now();
+      saveJSON(LS_THREADS, threads);
+      createThreadBtn.textContent = 'Создать тред';
+      createThreadBtn.onclick = createThreadHandler;
+      threadTitleInput.value = ''; threadContentInput.value = ''; threadAuthorInput.value=''; threadPassInput.value='';
+      renderThreadList();
+      openThread(t.id);
+    };
+  };
+  threadActionsEl.appendChild(editBtn);
+}
+
+function editPost(postId){
+  const p = posts.find(x=>x.id===postId);
+  if(!p) return;
+  const pass = prompt('Введите пароль для редактирования поста (оставь пустым если без пароля):','');
+  if(pass === null) return;
+  if((p.pass||'') !== pass){ alert('Неверный пароль'); return; }
+  const newContent = prompt('Редактируй текст поста:', p.content);
+  if(newContent === null) return;
+  p.content = newContent;
+  p.editedAt = Date.now();
+  saveJSON(LS_POSTS, posts);
+  renderPostsForThread(p.threadId);
+  renderThreadList();
+}
+
+function createThreadHandler(){
+  const title = threadTitleInput.value.trim();
+  if(!title){ alert('Нужно указать заголовок'); return; }
+  const t = {
+    id: uid('thread'),
+    title: title,
+    author: threadAuthorInput.value.trim() || 'Аноним',
+    pass: threadPassInput.value || '',
+    content: threadContentInput.value || '',
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  };
+  threads.push(t);
+  saveJSON(LS_THREADS, threads);
+  threadTitleInput.value=''; threadContentInput.value=''; threadAuthorInput.value=''; threadPassInput.value='';
+  renderThreadList();
+  // открыть тред
+  openThread(t.id);
+}
+
+createThreadBtn.onclick = createThreadHandler;
+cancelCreateBtn.onclick = () => { createThreadBtn.textContent='Создать тред'; createThreadBtn.onclick = createThreadHandler; backToList(); }
+
+newThreadBtn.onclick = ()=>{ listView.classList.add('hidden'); threadView.classList.add('hidden'); newThreadView.classList.remove('hidden'); }
+newThreadBtn2.onclick = newThreadBtn.onclick;
+backBtn.onclick = backToList;
+
+replyBtn.onclick = ()=>{
+  const name = replyName.value.trim() || 'Аноним';
+  const pass = replyPass.value || '';
+  const content = replyContent.value.trim();
+  if(!content){ alert('Пустой ответ'); return; }
+  const p = {
+    id: uid('post'),
+    threadId: currentThreadId,
+    author: name,
+    pass: pass,
+    content: content,
+    createdAt: Date.now(),
+    editedAt: null
+  };
+  posts.push(p);
+  saveJSON(LS_POSTS, posts);
+  replyName.value=''; replyPass.value=''; replyContent.value='';
+  renderPostsForThread(currentThreadId);
+  renderThreadList();
+};
+
+searchEl.oninput = renderThreadList;
+sortSelect.onchange = renderThreadList;
+
+clearBtn.onclick = () => {
+  if(!confirm('Удалить ВСЕ данные форума (локально)?')) return;
+  threads = []; posts = []; saveJSON(LS_THREADS, threads); saveJSON(LS_POSTS, posts); renderThreadList(); backToList();
+};
+
+// util
+function escapeHtml(s){
+  if(!s) return '';
+  return s.replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]); });
+}
+
+// initial render
+renderThreadList();
+
+/* Demo seed (если пусто, добавим пару тредов) */
+if(threads.length === 0 && posts.length === 0){
+  const t1 = { id: uid('thread'), title:'Приветственный тред', author:'Модератор', pass:'', content:'Добро пожаловать! Здесь можно обсуждать всё.', createdAt: Date.now()-1000*60*60*24, updatedAt: Date.now()-1000*60*60*24 };
+  const t2 = { id: uid('thread'), title:'Идеи для форума', author:'Алиса', pass:'123', content:'Предлагаю разделы: код, мемы, оффтоп.', createdAt: Date.now()-1000*60*60*12, updatedAt: Date.now()-1000*60*60*12 };
+  threads.push(t1,t2);
+  posts.push(
+    { id: uid('post'), threadId: t1.id, author:'Пользователь', pass:'', content:'Спасибо — круто!', createdAt: Date.now()-1000*60*60*23, editedAt:null },
+    { id: uid('post'), threadId: t2.id, author:'Боб', pass:'pw', content:'Добавить голосования было бы здорово.', createdAt: Date.now()-1000*60*60*11, editedAt:null }
+  );
+  saveJSON(LS_THREADS, threads);
+  saveJSON(LS_POSTS, posts);
+  renderThreadList();
+}
+
+</script>
+</body>
+</html>
